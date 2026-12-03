@@ -46,15 +46,16 @@ public interface ApiService {
     @FormUrlEncoded
     @POST("solicitar_viaje.php")
     Call<String> solicitarViaje(
-            @Field("email") String email,
+            @Field("token") String token,
             @Field("punto_partida") String puntoPartida,
             @Field("destino") String destino,
             @Field("referencia") String referencia
     );
 
-    @GET("obtener_viaje_pendiente.php")
+    @FormUrlEncoded
+    @POST("obtener_viaje_pendiente.php")
     Call<List<ViajeResponse>> obtenerViajePendiente(
-            @Query("conductor_email") String conductorEmail
+            @Field("token") String token
     );
 
     @FormUrlEncoded
@@ -132,9 +133,11 @@ public interface ApiService {
             @Field("token") String token,
             @Field("disponible") int disponible
     );
-
-    @GET("obtener_conductores_disponibles.php")
-    Call<List<ConductorDisponible>> obtenerConductoresDisponibles();
+    @FormUrlEncoded
+    @POST("obtener_conductores_disponibles.php")
+    Call<List<ConductorDisponible>> obtenerConductoresDisponibles(
+            @Field("token") String token
+    );
 
     @FormUrlEncoded
     @POST("obtener_perfil_conductor.php")
@@ -152,7 +155,7 @@ public interface ApiService {
     @POST("rechazar_viaje.php")
     Call<String> rechazarViaje(
             @Field("viaje_id") int viajeId,
-            @Field("conductor_email") String conductorEmail
+            @Field("token") String token
     );
 
     @FormUrlEncoded
@@ -160,4 +163,12 @@ public interface ApiService {
     Call<String> cerrarSesion(
             @Field("token") String token
     );
+
+    @FormUrlEncoded
+    @POST("validar_sesion.php")
+    Call<LoginResponse> validarSesion(
+            @Field("token") String token
+    );
+
+
 }

@@ -19,7 +19,36 @@
         android:layout_gravity="center"
         android:scaleType="fitCenter" />
 
+
+    <LinearLayout
+        android:id="@+id/layoutVerificando"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:padding="30dp">
+
+        <ProgressBar
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:indeterminate="true"
+            android:indeterminateTint="#FFFFFF"/>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Verificando sesión..."
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:layout_marginTop="20dp"/>
+
+    </LinearLayout>
+
+
     <androidx.cardview.widget.CardView
+        android:id="@+id/cardLogin"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="30dp"
@@ -105,7 +134,7 @@
     </androidx.cardview.widget.CardView>
 
     <TextView
-
+        android:id="@+id/txtMensajeRegistro"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="¡Aún no estás registrado!"

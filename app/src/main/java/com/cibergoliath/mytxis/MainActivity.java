@@ -511,17 +511,29 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
             }
 
 
-            String email = getSharedPreferences(
+            // Recuperar token de la sesión del cliente
+            String token = getSharedPreferences(
                     "sesion",
                     MODE_PRIVATE
-            ).getString("email", "");
+            ).getString("token", "");
+
+            if (token == null || token.isEmpty()) {
+
+                Toast.makeText(
+                        MainActivity.this,
+                        "La sesión no es válida. Inicia sesión nuevamente.",
+                        Toast.LENGTH_LONG
+                ).show();
+
+                return;
+            }
 
             ApiService apiService = RetrofitClient
                     .getClient()
                     .create(ApiService.class);
 
             Call<String> call = apiService.solicitarViaje(
-                    email,
+                    token,
                     origen,
                     destino,
                     referencia
@@ -1043,8 +1055,16 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                         .getClient()
                         .create(ApiService.class);
 
+        String token = getSharedPreferences("sesion", MODE_PRIVATE)
+                .getString("token", "");
+
+        if (token == null || token.isEmpty()) {
+            Log.e("CONDUCTORES", "No se encontró el token de sesión");
+            return;
+        }
+
         Call<List<ConductorDisponible>> call =
-                apiService.obtenerConductoresDisponibles();
+                apiService.obtenerConductoresDisponibles(token);
 
         call.enqueue(new Callback<List<ConductorDisponible>>() {
 

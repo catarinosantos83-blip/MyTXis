@@ -49,11 +49,20 @@ import android.widget.LinearLayout;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.gms.maps.model.Marker;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 
 public class ConductorActivity extends AppCompatActivity
         implements OnMapReadyCallback {
 
     TextView txtEstado;
+    TextView txtConexion;
+
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean callbackRegistrado = false;
+
     SwitchMaterial switchDisponible;
 
     TextView txtCliente;
@@ -211,6 +220,7 @@ public class ConductorActivity extends AppCompatActivity
         locationHelper = new LocationHelper(this);
 
         txtEstado = findViewById(R.id.txtEstado);
+        txtConexion = findViewById(R.id.txtConexion);
 
         switchDisponible = findViewById(R.id.switchDisponible);
 
@@ -524,15 +534,20 @@ public class ConductorActivity extends AppCompatActivity
             return false;
         });
     }
-
+    @Override
+    protected void onStart() {
+        super.onStart();
+        registrarDetectorConexion();
+    }
     @Override
     protected void onStop() {
         Log.d(TAG, "onStop()");
-
+        if (callbackRegistrado && networkCallback != null) {
+            connectivityManager.unregisterNetworkCallback(networkCallback);
+            callbackRegistrado = false;
+        }
         super.onStop();
-
         detenerActualizacionUbicacion();
-
         detenerBusquedaViajes();
 
     }
@@ -591,6 +606,73 @@ public class ConductorActivity extends AppCompatActivity
         configurarBotonVolverAlViaje();
 
 
+    }
+    private void registrarDetectorConexion() {
+
+        connectivityManager = (ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+
+        if (callbackRegistrado) {
+            return;
+        }
+
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+
+            @Override
+            public void onCapabilitiesChanged(
+                    Network network,
+                    NetworkCapabilities capabilities) {
+
+                boolean conectado =
+                        capabilities.hasCapability(
+                                NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                                &&
+                                capabilities.hasCapability(
+                                        NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+
+                runOnUiThread(() ->
+                        actualizarEstadoConexion(conectado));
+            }
+
+            @Override
+            public void onLost(Network network) {
+
+                runOnUiThread(() ->
+                        verificarConexionActual());
+            }
+        };
+
+        connectivityManager.registerDefaultNetworkCallback(networkCallback);
+
+        callbackRegistrado = true;
+
+        verificarConexionActual();
+    }
+    private void verificarConexionActual() {
+
+        Network network = connectivityManager.getActiveNetwork();
+
+        NetworkCapabilities capabilities =
+                connectivityManager.getNetworkCapabilities(network);
+
+        boolean conectado = network != null
+                && capabilities != null
+                && capabilities.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+
+        actualizarEstadoConexion(conectado);
+    }
+    private void actualizarEstadoConexion(boolean conectado) {
+
+        if (conectado) {
+            txtConexion.setText("🛜 Con conexión a Internet");
+            txtConexion.setTextColor(Color.parseColor("#2E7D32"));
+        } else {
+            txtConexion.setText("🛜 Sin conexión a Internet");
+            txtConexion.setTextColor(Color.parseColor("#D32F2F"));
+        }
     }
 
 
@@ -700,14 +782,18 @@ public class ConductorActivity extends AppCompatActivity
                         .getClient()
                         .create(ApiService.class);
 
-        String conductorEmail =
-                getSharedPreferences("sesion", MODE_PRIVATE)
-                        .getString("email", "");
+        String token = getSharedPreferences(
+                "sesion",
+                MODE_PRIVATE
+        ).getString("token", "");
+
+        if (token == null || token.isEmpty()) {
+            Log.e(TAG, "No hay un token válido para consultar viajes");
+            return;
+        }
 
         Call<List<ViajeResponse>> call =
-                apiService.obtenerViajePendiente(
-                        conductorEmail
-                );
+                apiService.obtenerViajePendiente(token);
 
         call.enqueue(new Callback<List<ViajeResponse>>() {
 
@@ -1226,19 +1312,32 @@ public class ConductorActivity extends AppCompatActivity
 
         btnRechazar.setOnClickListener(v -> {
 
+            // Recuperar token de la sesión
+            String token = getSharedPreferences(
+                    "sesion",
+                    MODE_PRIVATE
+            ).getString("token", "");
+
+            if (token == null || token.isEmpty()) {
+
+                Toast.makeText(
+                        ConductorActivity.this,
+                        "La sesión no es válida. Inicia sesión nuevamente.",
+                        Toast.LENGTH_LONG
+                ).show();
+
+                return;
+            }
+
             ApiService apiService =
                     RetrofitClient
                             .getClient()
                             .create(ApiService.class);
 
-            String conductorEmail =
-                    getSharedPreferences("sesion", MODE_PRIVATE)
-                            .getString("email", "");
-
             Call<String> call =
                     apiService.rechazarViaje(
                             viajeId,
-                            conductorEmail
+                            token
                     );
 
             call.enqueue(new Callback<String>() {
@@ -1270,8 +1369,7 @@ public class ConductorActivity extends AppCompatActivity
                                 }
                             }
 
-                            solicitudAdapter
-                                    .notifyDataSetChanged();
+                            solicitudAdapter.notifyDataSetChanged();
 
                             limpiarPantallaViaje();
 
@@ -1316,10 +1414,14 @@ public class ConductorActivity extends AppCompatActivity
 
                     } else {
 
+                        String mensaje = response.code() == 401
+                                ? "La sesión expiró. Inicia sesión nuevamente."
+                                : "Error del servidor al rechazar el viaje.";
+
                         Toast.makeText(
                                 ConductorActivity.this,
-                                "Error del servidor",
-                                Toast.LENGTH_SHORT
+                                mensaje,
+                                Toast.LENGTH_LONG
                         ).show();
                     }
                 }

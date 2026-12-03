@@ -14,6 +14,8 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
+import android.content.SharedPreferences;
+import android.widget.Toast;
 
 public class UsuarioActivity extends AppCompatActivity {
 
@@ -44,13 +46,11 @@ public class UsuarioActivity extends AppCompatActivity {
                 getSharedPreferences("sesion", MODE_PRIVATE)
                         .getString("email", "");
 
-        ApiService apiService =
-                RetrofitClient
-                        .getClient()
-                        .create(ApiService.class);
+        ApiService apiCierre = RetrofitClient.getClient()
+                .create(ApiService.class);
 
         Call<UsuarioResponse> call =
-                apiService.obtenerUsuario(emailUsuario);
+                apiCierre.obtenerUsuario(emailUsuario);
 
         call.enqueue(new Callback<UsuarioResponse>() {
 
@@ -75,9 +75,12 @@ public class UsuarioActivity extends AppCompatActivity {
             }
 
             @Override
-            public void onFailure(Call<UsuarioResponse> call,
-                                  Throwable t) {
-
+            public void onFailure(Call<UsuarioResponse> call, Throwable t) {
+                Toast.makeText(
+                        UsuarioActivity.this,
+                        "No se pudieron cargar los datos del perfil.",
+                        Toast.LENGTH_LONG
+                ).show();
             }
         });
 
@@ -126,25 +129,75 @@ public class UsuarioActivity extends AppCompatActivity {
 
         btnCerrarSesion.setOnClickListener(v -> {
 
-            getSharedPreferences("sesion", MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .apply();
+            SharedPreferences preferencias =
+                    getSharedPreferences("sesion", MODE_PRIVATE);
 
-            Intent intent = new Intent(
-                    UsuarioActivity.this,
-                    Login.class
-            );
+            String token = preferencias.getString("token", "");
 
-            intent.setFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK |
-                            Intent.FLAG_ACTIVITY_CLEAR_TASK
-            );
+            if (token != null && !token.isEmpty()) {
 
-            startActivity(intent);
-            finish();
+                ApiService apiService = RetrofitClient.getClient()
+                        .create(ApiService.class);
 
+                apiService.cerrarSesion(token).enqueue(
+                        new Callback<String>() {
+                            @Override
+                            public void onResponse(
+                                    Call<String> call,
+                                    Response<String> response) {
+
+                                if (response.isSuccessful()) {
+                                    cerrarSesionLocal();
+                                } else {
+                                    Toast.makeText(
+                                            UsuarioActivity.this,
+                                            "El servidor no pudo cerrar la sesión.",
+                                            Toast.LENGTH_LONG
+                                    ).show();
+                                }
+                            }
+
+                            @Override
+                            public void onFailure(
+                                    Call<String> call,
+                                    Throwable t) {
+
+                                Toast.makeText(
+                                        UsuarioActivity.this,
+                                        "No se pudo conectar para cerrar sesión. Revisa tu conexión.",
+                                        Toast.LENGTH_LONG
+                                ).show();
+                            }
+                        }
+                );
+
+            } else {
+                cerrarSesionLocal();
+            }
         });
 
+
     }
+    private void cerrarSesionLocal() {
+
+        getSharedPreferences("sesion", MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply();
+
+        Intent intent = new Intent(
+                UsuarioActivity.this,
+                Login.class
+        );
+
+        intent.setFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK |
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+        );
+
+        startActivity(intent);
+        finish();
+    }
+
+
 }

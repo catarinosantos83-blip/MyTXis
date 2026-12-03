@@ -11,10 +11,13 @@ playServicesMaps = "18.1.0"
 playServicesLocation = "21.3.0"
 retrofit = "2.9.0"
 mapsUtils = "3.9.0"
+room = "2.8.5"
 
 
 
 [libraries]
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 play-services-maps = { module = "com.google.android.gms:play-services-maps", version.ref = "playServicesMaps" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
