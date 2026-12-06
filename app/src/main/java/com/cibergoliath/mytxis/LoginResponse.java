@@ -11,6 +11,9 @@ public class LoginResponse {
     @SerializedName("usuario_id")
     private int usuarioId;
 
+    @SerializedName("nombre")
+    private String nombre;
+
     @SerializedName("email")
     private String email;
 
@@ -29,6 +32,10 @@ public class LoginResponse {
 
     public int getUsuarioId() {
         return usuarioId;
+    }
+
+    public String getNombre() {
+        return nombre;
     }
 
     public String getEmail() {

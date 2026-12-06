@@ -68,8 +68,9 @@ import com.cibergoliath.mytxis.models.ConductorDisponible;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Iterator;
-
-
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 
 public class MainActivity extends AppCompatActivity implements OnMapReadyCallback, GoogleMap.OnMapClickListener, GoogleMap.OnMapLongClickListener {
     EditText txtOrigen, txtDestino;
@@ -82,6 +83,10 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
     TextView txtDistancia;
     TextView txtTiempo;
     TextView txtEstadoViaje;
+    TextView txtConexion;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean callbackRegistrado = false;
 
     GoogleMap mMap;
     private Map<String, Marker> marcadoresConductores = new HashMap<>();
@@ -101,6 +106,8 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private Runnable actualizarEstadoRunnable;
+
+    private boolean consultaViajeActiva = false;
 
     private final ActivityResultLauncher<Intent> mapaLauncher =
             registerForActivityResult(
@@ -201,6 +208,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
+
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
 
         txtOrigen = findViewById(R.id.txtOrigen);
@@ -472,6 +480,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         txtPlaca = findViewById(R.id.txtPlaca);
         txtColor = findViewById(R.id.txtColor);
         txtEstadoViaje = findViewById(R.id.txtEstadoViaje);
+        txtConexion = findViewById(R.id.txtConexion);
 
         txtDistancia = findViewById(R.id.txtDistancia);
         txtTiempo = findViewById(R.id.txtTiempo);
@@ -620,18 +629,96 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
 
 
+        iniciarConsultaEstadoViaje();
+        // handler.post(actualizarEstadoRunnable);
         actualizarEstadoRunnable = new Runnable() {
             @Override
             public void run() {
 
-                consultarEstadoViaje();
+                if (consultaViajeActiva) {
 
-                handler.postDelayed(this, 5000);
+                    consultarEstadoViaje();
 
+                    if (consultaViajeActiva) {
+                        handler.postDelayed(this, 5000);
+                    }
+                }
             }
         };
-        // handler.post(actualizarEstadoRunnable);
 
+    }
+    private void registrarDetectorConexion() {
+
+        connectivityManager = (ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+
+        if (callbackRegistrado) {
+            return;
+        }
+
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+
+            @Override
+            public void onCapabilitiesChanged(
+                    Network network,
+                    NetworkCapabilities capabilities) {
+
+                boolean conectado =
+                        capabilities.hasCapability(
+                                NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                                &&
+                                capabilities.hasCapability(
+                                        NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+
+                runOnUiThread(() ->
+                        actualizarEstadoConexion(conectado));
+            }
+
+            @Override
+            public void onLost(Network network) {
+                runOnUiThread(() ->
+                        verificarConexionActual());
+            }
+        };
+
+        connectivityManager.registerDefaultNetworkCallback(networkCallback);
+        callbackRegistrado = true;
+
+        verificarConexionActual();
+    }
+
+    private void verificarConexionActual() {
+
+        Network network = connectivityManager.getActiveNetwork();
+
+        NetworkCapabilities capabilities =
+                connectivityManager.getNetworkCapabilities(network);
+
+        boolean conectado = network != null
+                && capabilities != null
+                && capabilities.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+
+        actualizarEstadoConexion(conectado);
+    }
+
+    private void actualizarEstadoConexion(boolean conectado) {
+
+        if (conectado) {
+            txtConexion.setText("🛜 Con conexión a Internet");
+            txtConexion.setTextColor(Color.parseColor("#2E7D32"));
+        } else {
+            txtConexion.setText("🛜 Sin conexión a Internet");
+            txtConexion.setTextColor(Color.parseColor("#D32F2F"));
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        registrarDetectorConexion();
     }
 
     @Override
@@ -644,6 +731,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         bottomNavigation.setSelectedItemId(R.id.nav_home);
 
         iniciarActualizacionConductores();
+        iniciarConsultaEstadoViaje();
     }
 
     @Override
@@ -651,6 +739,18 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         super.onPause();
 
         detenerActualizacionConductores();
+        detenerConsultaEstadoViaje();
+    }
+
+    @Override
+    protected void onStop() {
+
+        if (callbackRegistrado && networkCallback != null) {
+            connectivityManager.unregisterNetworkCallback(networkCallback);
+            callbackRegistrado = false;
+        }
+
+        super.onStop();
     }
 
     private void consultarConductorAsignado() {
@@ -908,14 +1008,11 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                 }
 
             }
-
             @Override
             public void onFailure(
                     Call<UltimoViajeResponse> call,
                     Throwable t) {
-
             }
-
         });
 
     }
@@ -1016,9 +1113,6 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                                     150
                             )
                     );
-
-
-
                 } else {
 
                     Toast.makeText(
@@ -1316,8 +1410,9 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private void iniciarConsultaEstadoViaje() {
 
-        if (actualizarEstadoRunnable != null) {
+        if (actualizarEstadoRunnable != null && !consultaViajeActiva) {
 
+            consultaViajeActiva = true;
             handler.post(actualizarEstadoRunnable);
 
         }
@@ -1326,8 +1421,11 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private void detenerConsultaEstadoViaje() {
 
-        if (actualizarEstadoRunnable != null) {
+        if (actualizarEstadoRunnable != null && consultaViajeActiva) {
+
             handler.removeCallbacks(actualizarEstadoRunnable);
+            consultaViajeActiva = false;
+
         }
 
     }
@@ -1374,9 +1472,9 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     @Override
     protected void onDestroy() {
-        super.onDestroy();
+        detenerConsultaEstadoViaje();
 
-        handler.removeCallbacks(actualizarEstadoRunnable);
+        super.onDestroy();
     }
 
 }

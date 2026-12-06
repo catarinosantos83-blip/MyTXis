@@ -371,8 +371,10 @@ public class Login extends AppCompatActivity {
                     getSharedPreferences("sesion", MODE_PRIVATE)
                             .edit()
                             .putBoolean("logueado", true)
+                            .putInt("usuario_id", resultado.getUsuarioId())
+                            .putString("nombre", resultado.getNombre())
                             .putString("tipo_usuario", tipoUsuario)
-                            .putString("email", email)
+                            .putString("email", resultado.getEmail())
                             .putString("token", token)
                             .apply();
 
