@@ -71,6 +71,7 @@ import java.util.Iterator;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.util.Log;
 
 public class MainActivity extends AppCompatActivity implements OnMapReadyCallback, GoogleMap.OnMapClickListener, GoogleMap.OnMapLongClickListener {
     EditText txtOrigen, txtDestino;
@@ -108,6 +109,9 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
     private Runnable actualizarEstadoRunnable;
 
     private boolean consultaViajeActiva = false;
+    private boolean viajeFinalizado = false;
+    private boolean solicitudEnviada = false;
+
 
     private final ActivityResultLauncher<Intent> mapaLauncher =
             registerForActivityResult(
@@ -130,19 +134,45 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                                             longitud
                                     );
 
-                            if (tipoSeleccion.equals("ORIGEN")) {
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "Dirección: " + direccion,
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            Toast.makeText(
+                                    MainActivity.this,
+                                    "Tipo seleccionado: " + tipoSeleccion,
+                                    Toast.LENGTH_LONG
+                            ).show();
+
+                            if ("ORIGEN".equals(tipoSeleccion)) {
 
                                 origenLat = latitud;
                                 origenLng = longitud;
-
                                 txtOrigen.setText(direccion);
 
-                            } else if (tipoSeleccion.equals("DESTINO")) {
+
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        "Campo origen actualizado: " +
+                                                txtOrigen.getText().toString(),
+                                        Toast.LENGTH_LONG
+                                ).show();
+
+                            } else if ("DESTINO".equals(tipoSeleccion)) {
 
                                 destinoLat = latitud;
                                 destinoLng = longitud;
-
                                 txtDestino.setText(direccion);
+
+                                Toast.makeText(
+                                        MainActivity.this,
+                                        "Campo destino actualizado: " +
+                                                txtDestino.getText().toString(),
+                                        Toast.LENGTH_LONG
+                                ).show();
+
 
                             }
 
@@ -492,6 +522,8 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
         btnSolicitarViaje.setOnClickListener(v -> {
 
+            btnSolicitarViaje.setEnabled(false);
+
             String referencia = edtReferencia.getText().toString().trim();
 
             String origen = txtOrigen.getText().toString().trim();
@@ -558,7 +590,10 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                             && response.body() != null
                             && response.body().trim().equals("success")) {
 
+                        solicitudEnviada = true;
+
                         bloquearPantallaViaje();
+                        viajeFinalizado = false;
 
                         iniciarConsultaEstadoViaje();
 
@@ -569,6 +604,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                         ).show();
 
                     } else {
+                        btnSolicitarViaje.setEnabled(true);
 
                         Toast.makeText(
                                 MainActivity.this,
@@ -581,6 +617,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                 @Override
                 public void onFailure(Call<String> call,
                                       Throwable t) {
+                    btnSolicitarViaje.setEnabled(true);
 
                     Toast.makeText(
                             MainActivity.this,
@@ -629,7 +666,8 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
 
 
-        iniciarConsultaEstadoViaje();
+
+
         // handler.post(actualizarEstadoRunnable);
         actualizarEstadoRunnable = new Runnable() {
             @Override
@@ -645,6 +683,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                 }
             }
         };
+        iniciarConsultaEstadoViaje();
 
     }
     private void registrarDetectorConexion() {
@@ -955,14 +994,16 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                         && response.body() != null) {
 
                     UltimoViajeResponse viaje = response.body();
-                    txtOrigen.setText(viaje.getPunto_partida());
-
-                    txtDestino.setText(viaje.getDestino());
-
-                    edtReferencia.setText(viaje.getReferencia());
-
 
                     String estado = viaje.getEstado();
+
+                    if (!"finalizado".equals(estado)) {
+
+                        txtOrigen.setText(viaje.getPunto_partida());
+                        txtDestino.setText(viaje.getDestino());
+                        edtReferencia.setText(viaje.getReferencia());
+
+                    }
 
                     switch (estado) {
 
@@ -991,10 +1032,12 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                             break;
 
                         case "finalizado":
+                            viajeFinalizado = true;
 
                             txtEstadoViaje.setText("✅ Viaje finalizado");
 
                             detenerConsultaEstadoViaje();
+
                             limpiarPantallaViaje();
                             desbloquearPantallaViaje();
 
@@ -1026,7 +1069,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                 destinoLat != 0 && destinoLng != 0;
 
         btnSolicitarViaje.setEnabled(
-                origenValido && destinoValido
+                origenValido && destinoValido && !solicitudEnviada
         );
     }
 
@@ -1410,7 +1453,9 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private void iniciarConsultaEstadoViaje() {
 
-        if (actualizarEstadoRunnable != null && !consultaViajeActiva) {
+        if (actualizarEstadoRunnable != null
+                && !consultaViajeActiva
+                && !viajeFinalizado) {
 
             consultaViajeActiva = true;
             handler.post(actualizarEstadoRunnable);
@@ -1433,10 +1478,10 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
     //*este metodo limpia toda la pantalla de cliente cuando el conductor finaliza*//
 
     private void limpiarPantallaViaje() {
+        solicitudEnviada = false;
 
-        txtOrigen.setText("Seleccionar origen");
-
-        txtDestino.setText("Seleccionar destino");
+        txtOrigen.setText("");
+        txtDestino.setText("");
 
         edtReferencia.setText("");
 
