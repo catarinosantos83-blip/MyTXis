@@ -68,6 +68,7 @@ import com.cibergoliath.mytxis.models.ConductorDisponible;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Iterator;
+import com.google.gson.Gson;
 
 
 
@@ -547,7 +548,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
                     if (response.isSuccessful()
                             && response.body() != null
-                            && response.body().trim().equals("success")) {
+                            && response.body().trim().startsWith("success:")) {
 
                         bloquearPantallaViaje();
 
@@ -725,7 +726,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private void limpiarDestino() {
 
-        txtDestino.setText("Seleccionar destino");
+        txtDestino.setText("");
 
         destinoLat = 0;
         destinoLng = 0;
@@ -1020,6 +1021,9 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
 
                 } else {
+
+                    Log.e("RUTA", "Respuesta HTTP: " + response.code());
+                    Log.e("RUTA", "Cuerpo recibido: " + new Gson().toJson(response.body()));
 
                     Toast.makeText(
                             MainActivity.this,
