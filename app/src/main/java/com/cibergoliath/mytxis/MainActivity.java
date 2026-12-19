@@ -103,6 +103,8 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private Runnable actualizarEstadoRunnable;
 
+    private boolean consultaEstadoIniciada = false;
+
     private final ActivityResultLauncher<Intent> mapaLauncher =
             registerForActivityResult(
                     new ActivityResultContracts.StartActivityForResult(),
@@ -172,9 +174,18 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                 }
             };
 
+    private AppDatabase appDatabase;
+    private java.util.concurrent.ExecutorService executorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        appDatabase = DatabaseClient
+                .getInstance(getApplicationContext())
+                .getAppDatabase();
+
 
         Log.d("MAIN", "onCreate ejecutado");
 
@@ -624,16 +635,13 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         actualizarEstadoRunnable = new Runnable() {
             @Override
             public void run() {
-
                 consultarEstadoViaje();
-
                 handler.postDelayed(this, 5000);
-
             }
         };
-        // handler.post(actualizarEstadoRunnable);
 
     }
+
 
     @Override
     protected void onResume() {
@@ -645,6 +653,44 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         bottomNavigation.setSelectedItemId(R.id.nav_home);
 
         iniciarActualizacionConductores();
+        recuperarViajeLocal();
+
+    }
+
+    private void recuperarViajeLocal() {
+
+        executorService.execute(() -> {
+
+            ViajeLocal viaje = appDatabase
+                    .viajeDao()
+                    .obtenerViajeActivo();
+
+            if (viaje != null) {
+
+                runOnUiThread(() -> {
+
+                    mostrarDatosViaje(
+                            viaje.getPunto_partida(),
+                            viaje.getDestino(),
+                            viaje.getReferencia(),
+                            viaje.getEstado()
+                    );
+                    bloquearPantallaViaje();
+
+                    iniciarConsultaEstadoViaje();
+
+                });
+
+                Log.d("ROOM_RECUPERACION",
+                        "Viaje activo encontrado: " + viaje.getId()
+                                + " Estado: " + viaje.getEstado());
+
+            } else {
+
+                Log.d("ROOM_RECUPERACION",
+                        "No hay viajes activos guardados");
+            }
+        });
     }
 
     @Override
@@ -747,18 +793,13 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
     private void limpiarOrigen() {
 
         txtOrigen.setText("");
-
         origenLat = 0;
         origenLng = 0;
 
         txtDistancia.setText("");
-
         txtTiempo.setText("");
-
         if (rutaActual != null) {
-
             rutaActual.remove();
-
             rutaActual = null;
 
         }
@@ -831,6 +872,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     }
 
+
     private void consultarEstadoViaje() {
 
         String email = getSharedPreferences(
@@ -856,55 +898,14 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
                         && response.body() != null) {
 
                     UltimoViajeResponse viaje = response.body();
-                    txtOrigen.setText(viaje.getPunto_partida());
+                    guardarViajeLocal(viaje, email);
 
-                    txtDestino.setText(viaje.getDestino());
-
-                    edtReferencia.setText(viaje.getReferencia());
-
-
-                    String estado = viaje.getEstado();
-
-                    switch (estado) {
-
-                        case "pendiente":
-                            txtEstadoViaje.setText("🟡 Buscando conductor...");
-                            break;
-
-                        case "aceptado":
-                            txtEstadoViaje.setText("🟢 Conductor asignado");
-                            consultarConductorAsignado();
-                            break;
-
-                        case "hacia_cliente":
-
-                            txtEstadoViaje.setText("🚖 Conductor va hacia ti");
-
-                            consultarConductorAsignado();
-
-                            break;
-
-
-
-                        case "en_camino":
-                            txtEstadoViaje.setText("🚖 Viaje en curso");
-                            consultarConductorAsignado();
-                            break;
-
-                        case "finalizado":
-
-                            txtEstadoViaje.setText("✅ Viaje finalizado");
-
-                            detenerConsultaEstadoViaje();
-                            limpiarPantallaViaje();
-                            desbloquearPantallaViaje();
-
-                            break;
-
-                        default:
-                            txtEstadoViaje.setText("Sin viaje");
-                            break;
-                    }
+                    mostrarDatosViaje(
+                            viaje.getPunto_partida(),
+                            viaje.getDestino(),
+                            viaje.getReferencia(),
+                            viaje.getEstado()
+                    );
 
                 }
 
@@ -919,6 +920,42 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
         });
 
+    }
+
+    private void guardarViajeLocal(UltimoViajeResponse viaje, String email) {
+
+        executorService.execute(() -> {
+
+            Log.d("ROOM", "Iniciando guardado. ID: " + viaje.getId());
+
+            ViajeLocal viajeExistente =
+                    appDatabase.viajeDao().obtenerViajePorId(viaje.getId());
+
+            ViajeLocal viajeLocal = new ViajeLocal(
+                    viaje.getId(),
+                    email,
+                    viaje.getPunto_partida(),
+                    viaje.getDestino(),
+                    viaje.getReferencia(),
+                    "",
+                    viaje.getEstado()
+            );
+
+            if (viajeExistente == null) {
+                appDatabase.viajeDao().guardarViaje(viajeLocal);
+
+                Log.d("ROOM", "Viaje INSERTADO. ID: " + viaje.getId());
+
+            } else {
+                appDatabase.viajeDao().actualizarEstado(
+                        viaje.getId(),
+                        viaje.getEstado()
+                );
+
+                Log.d("ROOM", "Viaje ACTUALIZADO. ID: " + viaje.getId()
+                        + " Estado: " + viaje.getEstado());
+            }
+        });
     }
 
     private void actualizarEstadoBotonSolicitar() {
@@ -1157,11 +1194,8 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
                         }
                     }
-
-                    // ==========================================
-                    // ELIMINAR MARCADORES DE CONDUCTORES
+                   // ELIMINAR MARCADORES DE CONDUCTORES
                     // QUE YA NO ESTÁN DISPONIBLES
-                    // ==========================================
 
                     Iterator<Map.Entry<String, Marker>> iterator =
                             marcadoresConductores.entrySet().iterator();
@@ -1320,12 +1354,12 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
 
     private void iniciarConsultaEstadoViaje() {
 
-        if (actualizarEstadoRunnable != null) {
+        if (!consultaEstadoIniciada && actualizarEstadoRunnable != null) {
 
+            consultaEstadoIniciada = true;
             handler.post(actualizarEstadoRunnable);
 
         }
-
     }
 
     private void detenerConsultaEstadoViaje() {
@@ -1334,6 +1368,7 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
             handler.removeCallbacks(actualizarEstadoRunnable);
         }
 
+        consultaEstadoIniciada = false;
     }
 
     //*este metodo limpia toda la pantalla de cliente cuando el conductor finaliza*//
@@ -1381,6 +1416,50 @@ public class MainActivity extends AppCompatActivity implements OnMapReadyCallbac
         super.onDestroy();
 
         handler.removeCallbacks(actualizarEstadoRunnable);
+    }
+
+    private void mostrarDatosViaje(
+            String puntoPartida,
+            String destino,
+            String referencia,
+            String estado) {
+
+        txtOrigen.setText(puntoPartida);
+        txtDestino.setText(destino);
+        edtReferencia.setText(referencia);
+
+        switch (estado) {
+
+            case "pendiente":
+                txtEstadoViaje.setText("🟡 Buscando conductor...");
+                break;
+
+            case "aceptado":
+                txtEstadoViaje.setText("🟢 Conductor asignado");
+                consultarConductorAsignado();
+                break;
+
+            case "hacia_cliente":
+                txtEstadoViaje.setText("🚖 Conductor va hacia ti");
+                consultarConductorAsignado();
+                break;
+
+            case "en_camino":
+                txtEstadoViaje.setText("🚖 Viaje en curso");
+                consultarConductorAsignado();
+                break;
+
+            case "finalizado":
+                txtEstadoViaje.setText("✅ Viaje finalizado");
+                detenerConsultaEstadoViaje();
+                limpiarPantallaViaje();
+                desbloquearPantallaViaje();
+                break;
+
+            default:
+                txtEstadoViaje.setText("Sin viaje");
+                break;
+        }
     }
 
 }
